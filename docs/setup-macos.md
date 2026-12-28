@@ -1,6 +1,6 @@
 # MacBook setup
 
-These steps are for Apple Silicon and Intel MacBooks. Linux stays on [setup.md](setup.md).
+These steps are for Apple Silicon and Intel MacBooks. Linux stays on [setup.md](setup.md). Windows 11 stays on [setup-windows.md](setup-windows.md).
 
 Slipring on a Mac uses:
 

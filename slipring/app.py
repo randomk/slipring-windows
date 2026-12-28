@@ -10,7 +10,7 @@ from .camera import Camera
 from .config import Config, SetupError, load
 from .engine import Engine
 from .hands import MODELS, HandWatcher, clear_face_in
-from .host import DARWIN, default_output
+from .host import DARWIN, WIN32, default_output
 from .imagine import Imagine
 from .matte import Matte
 from .output import open_virtual_camera
@@ -40,6 +40,20 @@ def _obs_app() -> Path | None:
     return None
 
 
+def _obs_windows() -> Path | None:
+    import os
+    roots = [os.environ.get("ProgramFiles", r"C:\Program Files"),
+             os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"),
+             os.environ.get("ProgramW6432", r"C:\Program Files")]
+    for root in roots:
+        for relative in ("obs-studio/bin/64bit/obs64.exe", "obs-studio/bin/32bit/obs32.exe",
+                         "obs-studio/bin/arm64/obs64.exe"):
+            path = Path(root) / relative
+            if path.exists():
+                return path
+    return None
+
+
 def _check():
     """Find missing pieces before touching the camera."""
     if DARWIN:
@@ -47,6 +61,15 @@ def _check():
             raise SetupError("OBS Studio is missing. Install it with: brew install --cask obs\n"
                              "Then open OBS once, click Start Virtual Camera, Stop Virtual Camera, and quit OBS. "
                              "See docs/setup-macos.md.")
+        try:
+            import pyvirtualcam  # noqa: F401
+        except ImportError as e:
+            raise SetupError("pyvirtualcam is missing. From this folder run: uv sync") from e
+    elif WIN32:
+        if _obs_windows() is None:
+            raise SetupError("OBS Studio is missing. Install it with: winget install --id OBSProject.OBSStudio --exact\n"
+                             "Then open OBS once, click Start Virtual Camera, Stop Virtual Camera, and quit OBS. "
+                             "See docs/setup-windows.md.")
         try:
             import pyvirtualcam  # noqa: F401
         except ImportError as e:
@@ -74,12 +97,17 @@ def assemble(settings: Config | None = None, say=print):
         try:
             voice = VirtualMic(settings.mic)
             voice.up()  # leaves an existing mute alone: opening the mic must be the user's own doing
-            if DARWIN:
-                undo.append(voice.down)  # on a Mac the mixer lives in this process
+            if DARWIN or WIN32:
+                undo.append(voice.down)  # on a Mac or Windows the mixer lives in this process
             player = Player()
         except (subprocess.CalledProcessError, OSError) as e:
-            hint = "Grant Microphone access in System Settings, and check that BlackHole is installed." if DARWIN \
-                else "Is PipeWire running?"
+            if DARWIN:
+                hint = "Grant Microphone access in System Settings, and check that BlackHole is installed."
+            elif WIN32:
+                hint = ("Allow Microphone in Settings → Privacy & security → Microphone, "
+                        "and check that VB-Cable is installed.")
+            else:
+                hint = "Is PipeWire running?"
             raise SetupError(f"The sound system did not answer: {e}. {hint}") from e
         undo.append(player.close)
         blink = Blink()

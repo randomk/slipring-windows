@@ -2,6 +2,7 @@
 import json
 import logging
 import socket
+import sys
 import threading
 from pathlib import Path
 
@@ -89,3 +90,7 @@ class Server:
             pass
         self._thread.join(timeout=3)
         self._path.unlink(missing_ok=True)
+
+
+if sys.platform == "win32":
+    from .control_win32 import AlreadyRunning, NotRunning, SOCKET, Server, send  # noqa: F401

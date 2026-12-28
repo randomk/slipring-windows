@@ -7,7 +7,7 @@ import threading
 from pathlib import Path
 
 from .control import SOCKET, AlreadyRunning, NotRunning, Server, send
-from .host import DARWIN, label_python, notify
+from .host import DARWIN, WIN32, label_python, notify
 
 RETAKE_PATIENCE = 30  # seconds to step out after pressing the key
 REMINDER = """Slipring. Before you start:
@@ -21,6 +21,13 @@ MAC_REMINDER = """Slipring. Before you start:
   - Close Photo Booth, FaceTime, Zoom and any other app using the camera.
   - In the call, choose camera "OBS Virtual Camera", mic "BlackHole 2ch", and your headphones as speaker.
   - Never pick BlackHole as the speaker: the call would hear itself.
+  - The gesture: tips of index and middle finger together at your forehead or temple, the others folded. Either hand.
+"""
+WINDOWS_REMINDER = """Slipring. Before you start:
+  - Wear headphones, or the call will hear the sounds twice.
+  - Close Camera, Zoom, Teams, Meet and any other app using the webcam.
+  - In the call, choose camera "OBS Virtual Camera", mic "CABLE Output", and your headphones as speaker.
+  - Never pick CABLE Input as the speaker: the call would hear itself.
   - The gesture: tips of index and middle finger together at your forehead or temple, the others folded. Either hand.
 """
 
@@ -52,7 +59,7 @@ def _assemble():
 
 
 def _start_label(settings):
-    """The label runs under the system Python on Linux, which has GTK. On a Mac it uses Tk."""
+    """The label runs under the system Python on Linux, which has GTK. On a Mac or Windows it uses Tk."""
     try:
         return subprocess.Popen([label_python(), str(Path(__file__).with_name("indicator.py")),
                                  settings.indicator_corner, settings.indicator_monitor],
@@ -108,7 +115,7 @@ def run() -> int:
     try:
         config.create(config.HOME)
         settings = config.load(config.HOME)
-        print(MAC_REMINDER if DARWIN else REMINDER, flush=True)
+        print(WINDOWS_REMINDER if WIN32 else MAC_REMINDER if DARWIN else REMINDER, flush=True)
         running = {}
         server = Server(running, SOCKET)  # first, so a second start never touches the camera
     except (config.ConfigError, AlreadyRunning) as e:
@@ -116,8 +123,9 @@ def run() -> int:
         return 1
     try:
         with _assemble()(settings, say=lambda text: print(text, flush=True)) as engine:
-            for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-                signal.signal(number, lambda *_: engine.stop())
+            for number in (signal.SIGINT, signal.SIGTERM, getattr(signal, "SIGHUP", None)):
+                if number is not None:
+                    signal.signal(number, lambda *_: engine.stop())
             running.update(commands(engine))
             label, done, clean = _start_label(settings), threading.Event(), threading.Event()
             if label:
@@ -140,6 +148,8 @@ def run() -> int:
         server.close()
     if DARWIN:
         print("Stopped. The camera is free again. On a Mac the virtual mic stops with Slipring: pick your real mic in the call.")
+    elif WIN32:
+        print("Stopped. The camera is free again. On Windows the virtual mic stops with Slipring: pick your real mic in the call.")
     else:
         print(f"Stopped. The camera's settings are back to normal. Slipring-Mic is still {'MUTED' if muted else 'LIVE'}.")
     return 0

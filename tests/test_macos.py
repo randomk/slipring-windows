@@ -163,6 +163,7 @@ class _Frames:
 def test_mac_camera_asks_for_permission_before_the_worker_opens_it(monkeypatch, tmp_path):
     order = []
     monkeypatch.setattr(camera, "DARWIN", True)
+    monkeypatch.setattr(camera, "WIN32", False)
     monkeypatch.setattr(camera, "authorize_camera",
                         lambda device: order.append(("auth", device, threading.current_thread() is threading.main_thread())))
     cam = Camera("0", saved=tmp_path / "camera.json", opener=lambda device: order.append("open") or _Frames())
@@ -172,6 +173,7 @@ def test_mac_camera_asks_for_permission_before_the_worker_opens_it(monkeypatch, 
 
 def test_a_mac_camera_is_never_locked(monkeypatch, tmp_path, caplog):
     monkeypatch.setattr(camera, "DARWIN", True)
+    monkeypatch.setattr(camera, "WIN32", False)
     monkeypatch.setattr(camera, "authorize_camera", lambda device: None)
     cam = Camera("0", saved=tmp_path / "camera.json", opener=lambda device: _Frames())
     assert cam.lockable is False and cam.lock() is False
@@ -181,6 +183,7 @@ def test_a_mac_camera_is_never_locked(monkeypatch, tmp_path, caplog):
 
 def test_denied_mac_camera_permission_is_a_camera_missing_error(monkeypatch, tmp_path):
     monkeypatch.setattr(camera, "DARWIN", True)
+    monkeypatch.setattr(camera, "WIN32", False)
 
     def deny(device):
         raise CameraDenied("Camera access is denied or restricted. Allow Camera in "
@@ -194,6 +197,7 @@ def test_denied_mac_camera_permission_is_a_camera_missing_error(monkeypatch, tmp
 def test_linux_camera_start_does_not_ask_macos_for_permission(monkeypatch, tmp_path):
     asked = []
     monkeypatch.setattr(camera, "DARWIN", False)
+    monkeypatch.setattr(camera, "WIN32", False)
     monkeypatch.setattr(camera, "authorize_camera", lambda device: asked.append(device))
     cam = Camera("/dev/fake", saved=tmp_path / "camera.json", opener=lambda device: _Frames())
     cam.close()

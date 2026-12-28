@@ -65,6 +65,7 @@ def script(path, text):
 @pytest.fixture
 def ctl(tmp_path, monkeypatch):
     monkeypatch.setattr(camera, "DARWIN", False)  # on a Mac too: or every test waits for the real camera's permission
+    monkeypatch.setattr(camera, "WIN32", False)
     fake = tmp_path / "fake"
     fake.mkdir()
     script(fake / "v4l2-ctl", FAKE_CTL)

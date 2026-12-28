@@ -1,6 +1,6 @@
 # System setup
 
-Linux only. For a MacBook, follow [setup-macos.md](setup-macos.md).
+Linux only. For a MacBook, follow [setup-macos.md](setup-macos.md). For Windows 11, follow [setup-windows.md](setup-windows.md).
 
 ## Virtual camera
 Close any program using a camera, then, from this folder:

@@ -4,7 +4,7 @@ from slipring import host
 
 
 def test_linux_defaults_stay_the_v4l2_devices():
-    if sys.platform == "darwin":
+    if sys.platform in ("darwin", "win32"):
         return
     assert host.default_camera() == "/dev/video0"
     assert host.default_output() == "/dev/video43"
@@ -13,6 +13,9 @@ def test_linux_defaults_stay_the_v4l2_devices():
 
 def test_runtime_socket_is_an_absolute_sock_path():
     path = host.runtime_socket()
+    if sys.platform == "win32":
+        assert path.is_absolute() and path.name == "control.json"
+        return
     assert path.is_absolute() and path.name == "control.sock"
 
 

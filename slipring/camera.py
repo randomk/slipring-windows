@@ -11,9 +11,9 @@ import cv2
 import numpy as np
 
 from .camera_darwin import CameraDenied, authorize_camera
-from .host import DARWIN, camera_hint, default_camera
+from .host import DARWIN, WIN32, camera_hint, default_camera, state_home
 
-SAVED = Path.home() / ".local/state/slipring/camera.json"
+SAVED = state_home() / "camera.json"
 AUTO_OFF = {"auto_exposure": 1, "white_balance_automatic": 0, "focus_automatic_continuous": 0}  # exposure 1 is Manual
 # This camera uses whichever of temperature or red/blue was written last. Locking uses red/blue.
 MANUAL = ("exposure_time_absolute", "gain", "red_balance", "blue_balance", "white_balance_temperature", "focus_absolute")
@@ -40,36 +40,64 @@ class CameraBusy(RuntimeError):
 
 
 def _device_id(device):
-    """AVFoundation wants a camera index. Linux wants a /dev/video path."""
+    """AVFoundation and Windows OpenCV want a camera index. Linux wants a /dev/video path."""
     text = str(device)
-    return int(text) if DARWIN and text.isdigit() else device
+    return int(text) if (DARWIN or WIN32) and text.isdigit() else device
 
 
 def _fit(frame: np.ndarray) -> np.ndarray:
-    """MacBook cameras sometimes deliver 720p. The rest of Slipring draws 1080p."""
+    """Laptop cameras sometimes deliver 720p. The rest of Slipring draws 1080p."""
     if frame.shape[1] == 1920 and frame.shape[0] == 1080:
         return frame
     return cv2.resize(frame, (1920, 1080), interpolation=cv2.INTER_LINEAR)
 
 
-def _open(device):
-    if DARWIN:
-        cap = cv2.VideoCapture(_device_id(device), cv2.CAP_AVFOUNDATION)
-        for prop, value in ((cv2.CAP_PROP_FRAME_WIDTH, 1920), (cv2.CAP_PROP_FRAME_HEIGHT, 1080),
-                            (cv2.CAP_PROP_FPS, 30), (cv2.CAP_PROP_BUFFERSIZE, 1)):
-            cap.set(prop, value)
-        return cap
-    cap = cv2.VideoCapture(device, cv2.CAP_V4L2)
-    for prop, value in ((cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG")), (cv2.CAP_PROP_FRAME_WIDTH, 1920),
-                        (cv2.CAP_PROP_FRAME_HEIGHT, 1080), (cv2.CAP_PROP_FPS, 30), (cv2.CAP_PROP_BUFFERSIZE, 1)):
+def _configure(cap, *, mjpg=False):
+    settings = [(cv2.CAP_PROP_FRAME_WIDTH, 1920), (cv2.CAP_PROP_FRAME_HEIGHT, 1080),
+                (cv2.CAP_PROP_FPS, 30), (cv2.CAP_PROP_BUFFERSIZE, 1)]
+    if mjpg:
+        settings.insert(0, (cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG")))
+    for prop, value in settings:
         cap.set(prop, value)
     return cap
 
 
+def _windows_backends():
+    """Media Foundation first on Windows 11, then DirectShow, then whatever OpenCV picks."""
+    found = []
+    for name in ("CAP_MSMF", "CAP_DSHOW", "CAP_ANY"):
+        backend = getattr(cv2, name, None)
+        if backend is not None and backend not in found:
+            found.append(backend)
+    return found or [0]
+
+
+def _open_windows(device):
+    ident = _device_id(device)
+    last = None
+    for backend in _windows_backends():
+        cap = _configure(cv2.VideoCapture(ident, backend))
+        if cap.isOpened():
+            got, frame = cap.read()
+            if got and frame is not None:
+                return cap
+        cap.release()
+        last = cap
+    return last if last is not None else cv2.VideoCapture(ident)
+
+
+def _open(device):
+    if WIN32:
+        return _open_windows(device)
+    if DARWIN:
+        return _configure(cv2.VideoCapture(_device_id(device), cv2.CAP_AVFOUNDATION))
+    return _configure(cv2.VideoCapture(device, cv2.CAP_V4L2), mjpg=True)
+
+
 def _holder(device):
     """The (program, pid) using the device, if any. Desktop media services are named only if nothing else has it."""
-    if DARWIN:
-        return None  # AVFoundation cameras are not Unix device files, so fuser cannot name a holder
+    if DARWIN or WIN32:
+        return None  # these cameras are not Unix device files, so fuser cannot name a holder
     pids = [int(p) for p in subprocess.run(["fuser", device], capture_output=True, text=True).stdout.split()]
     found = [(subprocess.run(["ps", "-o", "comm=", "-p", str(p)], capture_output=True, text=True).stdout.strip(), p)
              for p in pids if p != os.getpid()]
@@ -117,7 +145,7 @@ class Camera:
         self._newest, self._locked, self._closing = None, None, threading.Event()
         self._settling = threading.Lock()
         self._cap = None
-        self.lockable = not DARWIN  # macOS offers no exposure, white balance or focus lock for a MacBook's camera
+        self.lockable = not DARWIN and not WIN32  # only Linux v4l2-ctl can lock exposure, white balance and focus
         if DARWIN:  # permission first, on this thread: the capture thread cannot show the prompt
             try:
                 authorize_camera(device)
@@ -149,7 +177,7 @@ class Camera:
                 got, frame = self._cap.read()
                 if not got:
                     break
-                if DARWIN:
+                if DARWIN or WIN32:
                     frame = _fit(frame)
                 if not working and not first and self._locked:  # replugged cameras forget their settings
                     self._apply(self._locked)

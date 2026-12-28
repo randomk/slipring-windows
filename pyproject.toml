@@ -14,14 +14,15 @@ dependencies = [
     "onnxruntime-gpu[cuda,cudnn]>=1.32; sys_platform == 'linux'",
     "onnxruntime>=1.32; sys_platform == 'darwin' and platform_machine != 'x86_64'",
     "onnxruntime==1.23.2; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "onnxruntime>=1.32; sys_platform == 'win32'",
     "moderngl>=5.13",
     "numpy>=2.5; sys_platform != 'darwin' or platform_machine != 'x86_64'",
     "numpy>=1.26,<2; sys_platform == 'darwin' and platform_machine == 'x86_64'",
-    "pyvirtualcam>=0.14; sys_platform == 'darwin'",
-    "sounddevice>=0.5; sys_platform == 'darwin'",
+    "pyvirtualcam>=0.14; sys_platform == 'darwin' or sys_platform == 'win32'",
+    "sounddevice>=0.5; sys_platform == 'darwin' or sys_platform == 'win32'",
 ]
 [project.urls]
-Repository = "https://github.com/randomk/slipring"
+Repository = "https://github.com/randomk/slipring-windows"
 
 [project.scripts]
 slipring = "slipring.cli:main"

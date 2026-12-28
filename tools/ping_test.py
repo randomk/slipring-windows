@@ -34,7 +34,7 @@ elif action == "selfcheck":  # voice muted throughout; the capture is deleted on
     captured = tempfile.TemporaryFile()  # a pipe would fill up and stall the recording
     try:
         player = Player(targets=(BUS,))
-        if sys.platform == "darwin":
+        if sys.platform in ("darwin", "win32"):
             import sounddevice as sd
             heard_blocks = []
 
