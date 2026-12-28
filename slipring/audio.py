@@ -2,12 +2,17 @@
 
 The voice path is made of PipeWire modules, not Python, so it survives a crash of this program.
 """
-import fcntl
 import itertools
 import json
 import subprocess
+import sys
 import threading
 from typing import NamedTuple
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
 
 import numpy as np
 
@@ -195,5 +200,7 @@ class Player:
             output.close()
 
 
-if __import__("sys").platform == "darwin":
+if sys.platform == "darwin":
     from .audio_darwin import BUS, MIC, MicMissing, MicState, Mixer, Player, VirtualMic  # noqa: F401
+elif sys.platform == "win32":
+    from .audio_win32 import BUS, MIC, MicMissing, MicState, Mixer, Player, VirtualMic  # noqa: F401

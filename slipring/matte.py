@@ -16,12 +16,16 @@ log = logging.getLogger(__name__)
 
 
 def _providers() -> list:
-    """CUDA on Linux, CoreML on a Mac, CPU everywhere as the fallback."""
+    """CUDA on Linux, CoreML on a Mac, DirectML or CUDA on Windows when present, CPU everywhere as the fallback."""
     if sys.platform == "darwin":
         # CoreML's default format draws this model wrongly: heads and raised arms go missing. This one matches the CPU exactly.
         # Its GPU and Neural Engine cannot take the model's flexible sizes, and only slow it down by trying.
         coreml = ("CoreMLExecutionProvider", {"ModelFormat": "MLProgram", "MLComputeUnits": "CPUOnly"})
         return [coreml, "CPUExecutionProvider"] if coreml[0] in ort.get_available_providers() else ["CPUExecutionProvider"]
+    if sys.platform == "win32":
+        available = ort.get_available_providers()
+        chosen = [name for name in ("DmlExecutionProvider", "CUDAExecutionProvider") if name in available]
+        return [*chosen, "CPUExecutionProvider"]
     return ["CUDAExecutionProvider", "CPUExecutionProvider"]
 
 
@@ -52,7 +56,7 @@ def _without_chatter():
 
 class Matte:
     def __init__(self, model: Path = MODEL):
-        if sys.platform != "darwin" and hasattr(ort, "preload_dlls"):
+        if sys.platform == "linux" and hasattr(ort, "preload_dlls"):
             ort.preload_dlls()
         with _without_chatter():
             self._net = ort.InferenceSession(str(model), _options(), providers=_providers())

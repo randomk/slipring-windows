@@ -1,4 +1,7 @@
-"""Settings and sound files in ~/.config/slipring.   python -m slipring.config creates them."""
+"""Settings and sound files.   python -m slipring.config creates them.
+
+Linux and a Mac use ~/.config/slipring. Windows 11 uses %LOCALAPPDATA%\\slipring.
+"""
 import subprocess
 import tomllib
 import wave
@@ -8,21 +11,21 @@ from pathlib import Path
 import numpy as np
 
 from . import sounds
-from .host import DARWIN, config_home, default_camera
+from .host import DARWIN, WIN32, config_home, default_camera
 
 HOME = config_home()
 CORNERS = ("top-left", "top-right", "bottom-left", "bottom-right")
 ROOMS = ("photo", "ai")
 ROOM_MODEL = "google/gemini-nano-banana-3"
 LONGEST = 5  # seconds of a sound file that are used
-_CAMERA_HELP = ("# Camera index from `uv run python tools/list_devices.py`. 0 is usually the built-in FaceTime camera."
-                if DARWIN else
+_CAMERA_HELP = ("# Camera index from `uv run python tools/list_devices.py`. 0 is usually the built-in or first webcam."
+                if DARWIN or WIN32 else
                 "# Camera device path.")
 _MIC_HELP = ("# Your microphone: a name from `uv run python tools/list_devices.py`. Empty means the computer's default one."
-             if DARWIN else
+             if DARWIN or WIN32 else
              "# Your microphone: a name from `pactl list short sources`. Empty means the computer's default one.")
-_MONITOR_HELP = ('# Which screen shows it: "all" uses the main display on a Mac'
-                 if DARWIN else
+_MONITOR_HELP = ('# Which screen shows it: "all" uses the main display'
+                 if DARWIN or WIN32 else
                  '# Which screen shows it: "all", or one name from `hyprctl monitors`, such as the one you never share')
 DEFAULT = f'''# Slipring settings. Restart Slipring after a change.
 

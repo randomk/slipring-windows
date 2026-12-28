@@ -1,7 +1,12 @@
 """Writes pictures to a v4l2loopback device, using only the kernel's own interface (linux/videodev2.h)."""
-import fcntl
 import os
 import struct
+import sys
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
 
 import cv2
 import numpy as np
@@ -36,9 +41,11 @@ class VirtualCamera:
 
 
 def open_virtual_camera(device: str | None = None):
-    """Linux writes to v4l2loopback. A Mac writes to the OBS Virtual Camera."""
-    import sys
+    """Linux writes to v4l2loopback. A Mac or Windows writes to the OBS Virtual Camera."""
     if sys.platform == "darwin":
         from .output_darwin import VirtualCamera as MacCamera
         return MacCamera(device)
+    if sys.platform == "win32":
+        from .output_win32 import VirtualCamera as WindowsCamera
+        return WindowsCamera(device)
     return VirtualCamera(device or "/dev/video43")

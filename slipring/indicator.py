@@ -101,10 +101,26 @@ def main_gtk(corner: str, monitor: str):
     loop.run()
 
 
+def _windows_dpi():
+    """Ask Windows for per-monitor DPI so the label is not a tiny bitmap on a scaled display."""
+    try:
+        import ctypes
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+    except Exception:
+        try:
+            import ctypes
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
+
+
 def main_tk(corner: str, monitor: str):
-    """Always-on-top label for macOS. Tk is in the uv Python, so no extra desktop packages are needed."""
+    """Always-on-top label for macOS and Windows. Tk is in the uv Python, so no extra desktop packages are needed."""
     import tkinter as tk
 
+    windows = sys.platform == "win32"
+    if windows:
+        _windows_dpi()
     root = tk.Tk()
     root.withdraw()
     root.overrideredirect(True)
@@ -112,10 +128,17 @@ def main_tk(corner: str, monitor: str):
         root.attributes("-alpha", 0.94)
     except tk.TclError:
         pass
+    if windows:
+        try:
+            root.attributes("-toolwindow", True)
+        except tk.TclError:
+            pass
+        root.attributes("-topmost", True)
+    face = "Segoe UI" if windows else "Helvetica"
     box = tk.Frame(root, bg="#141018", highlightbackground="#ff8c80", highlightthickness=2, padx=16, pady=10)
     box.pack()
-    state = tk.Label(box, bg="#141018", fg="#ffb3a8", font=("Helvetica", 17, "bold"))
-    below = tk.Label(box, bg="#141018", fg="#ffd479", font=("Helvetica", 13), justify="left", wraplength=460)
+    state = tk.Label(box, bg="#141018", fg="#ffb3a8", font=(face, 17, "bold"))
+    below = tk.Label(box, bg="#141018", fg="#ffd479", font=(face, 13), justify="left", wraplength=460)
     state.pack(), below.pack()
     shown = [None]
 
@@ -135,8 +158,8 @@ def main_tk(corner: str, monitor: str):
         below.config(text="\n".join(lines))
         if text or lines:
             root.deiconify()
-            root.attributes("-topmost", False)  # macOS forgets this each time the window is hidden: without it the
-            root.attributes("-topmost", True)   # label ends up behind the call
+            root.attributes("-topmost", False)  # macOS and Windows forget this each time the window is hidden
+            root.attributes("-topmost", True)
             place()
         else:
             root.withdraw()
@@ -166,7 +189,7 @@ def main_tk(corner: str, monitor: str):
 
 
 def main(corner: str, monitor: str):
-    if sys.platform == "darwin":
+    if sys.platform in ("darwin", "win32"):
         return main_tk(corner, monitor)
     return main_gtk(corner, monitor)
 

@@ -110,6 +110,23 @@ def test_a_failing_command_reports_it(engine, path, monkeypatch):
     assert send("status", path)["ok"]
 
 
+def wait_send(command, path, seconds=5):
+    """cli.main() loads sounds before it opens the socket, and registers commands after that."""
+    end = time.monotonic() + seconds
+    last = None
+    while time.monotonic() < end:
+        try:
+            last = send(command, path)
+            if last.get("ok"):
+                return last
+        except NotRunning:
+            last = None
+        time.sleep(0.05)
+    if last is None:
+        raise NotRunning
+    return last
+
+
 def test_not_running_is_said_clearly(path):
     with pytest.raises(NotRunning, match="slipring run"):
         send("toggle", path)
@@ -180,15 +197,17 @@ def program(path, tmp_path, monkeypatch):
 
 def test_quit_restores_the_camera(program, path):
     _, events = program
-    threading.Thread(target=lambda: (time.sleep(0.5), send("quit", path))).start()
+    threading.Thread(target=lambda: (time.sleep(0.5), wait_send("quit", path))).start()
     assert cli.main(["run"]) == 0
     assert events == ["camera open", "camera restored"] and not path.exists()
 
 
-@pytest.mark.parametrize("mac, word", [(False, "tracking"), (True, "blackhole")])
-def test_run_creates_the_settings_and_reminds(program, path, tmp_path, monkeypatch, capsys, mac, word):
+@pytest.mark.parametrize("mac, windows, word", [(False, False, "tracking"), (True, False, "blackhole"),
+                                               (False, True, "cable output")])
+def test_run_creates_the_settings_and_reminds(program, path, tmp_path, monkeypatch, capsys, mac, windows, word):
     monkeypatch.setattr(cli, "DARWIN", mac)
-    threading.Thread(target=lambda: (time.sleep(0.5), send("quit", path))).start()
+    monkeypatch.setattr(cli, "WIN32", windows)
+    threading.Thread(target=lambda: (time.sleep(0.5), wait_send("quit", path))).start()
     cli.main(["run"])
     said = capsys.readouterr().out.lower()
     assert "headphones" in said and word in said
@@ -275,7 +294,7 @@ class Label:
 def test_a_stuck_label_does_not_break_quitting(program, path, monkeypatch):
     label = Label()
     monkeypatch.setattr(cli, "_start_label", lambda s: label)
-    threading.Thread(target=lambda: (time.sleep(0.5), send("quit", path))).start()
+    threading.Thread(target=lambda: (time.sleep(0.5), wait_send("quit", path))).start()
     assert cli.main(["run"]) == 0
     assert label.lines[-1] == {"quit": True} and label.killed
 
